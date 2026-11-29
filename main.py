@@ -1,11 +1,37 @@
+import inquirer
 from auth import register, login
+from utils import clear_terminal, pesan_sukses, pesan_error
 
-print("1. Register")
-print("2. Login")
-pilihan = input("Masukkan pilihan:")
+def main():
+    try:
+        while True:
+            clear_terminal()
+            print("================================")
+            print("        TABUNGAN IMPIAN         ")
+            print("================================")
+            pertanyaan = [inquirer.List("pilihan",
+                                        message="Pilih menu",
+                                        choices=[" Register", " Login", " Keluar"])]
 
-if pilihan == "1":
-    register()
+            jawaban = inquirer.prompt(pertanyaan)
 
-elif pilihan == "2":
-    login()
+            if jawaban is None:
+                raise KeyboardInterrupt
+
+            elif jawaban["pilihan"] == " Register":
+                register()
+
+            elif jawaban["pilihan"] == " Login":
+                login()
+
+            elif jawaban["pilihan"] == " Keluar":
+                clear_terminal()
+                pesan_sukses("Terima kasih telah menggunakan Tabungan Impian!")
+                break
+
+    except KeyboardInterrupt:
+        pesan_error("\nTerjadi error interupsi melalui keyboard!")
+
+if __name__ == "__main__":
+    main()
+

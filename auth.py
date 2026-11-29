@@ -1,5 +1,5 @@
 from data import data_akun
-from utils import input_teks, clear_terminal, enter
+from utils import input_teks, clear_terminal, enter, pesan_error, pesan_sukses
 
 def register():
     clear_terminal()
@@ -12,13 +12,17 @@ def register():
         if username_baru in data_akun:
             raise ValueError("\nUsername sudah terpakai!")
 
+    except KeyboardInterrupt:
+        pesan_error("\nTerjadi error interupsi melalui keyboard!")
+        return
+
     except ValueError as e:
-        print(f"{e}")
+        pesan_error(f"{e}")
         return
 
     else:  
         data_akun[username_baru] = [password_baru]
-        print("\nRegistrasi berhasil! Silakan login.")
+        pesan_sukses("\nRegistrasi berhasil! Silakan login.")
 
     finally:
         enter("Tekan enter untuk kembali ke menu awal...")
@@ -35,14 +39,18 @@ def login():
         if data_akun[username] != password:
             raise ValueError("Password salah! Silakan login ulang.")
 
+    except KeyboardInterrupt:
+        pesan_error("\nTerjadi error interupsi melalui keyboard!")
+        return
+
     except KeyError:
-        print("\nAkun tidak terdaftar! Silakan melakukan registrasi.")
+        pesan_error("\nAkun tidak terdaftar! Silakan melakukan registrasi.")
         return
 
     except ValueError as e:
-        print(f"{e}")
+        pesan_error(f"{e}")
         return
 
     else:
-        print(f"Login berhasil! Selamat datang, {username}.")
+        pesan_sukses(f"Login berhasil! Selamat datang, {username}.")
         enter("Tekan Enter untuk melanjutkan...")

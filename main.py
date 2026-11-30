@@ -1,5 +1,6 @@
 import inquirer
 from auth import register, login
+from menu import menu
 from utils import clear_terminal, pesan_sukses, pesan_error
 
 def main():
@@ -7,7 +8,7 @@ def main():
         while True:
             clear_terminal()
             print("================================")
-            print("        TABUNGAN IMPIAN         ")
+            print("         TABUNGAN IMPIAN        ")
             print("================================")
             pertanyaan = [inquirer.List("pilihan",
                                         message="Pilih menu",
@@ -22,7 +23,9 @@ def main():
                 register()
 
             elif jawaban["pilihan"] == " Login":
-                login()
+                username = login()
+                if username:
+                    menu(username)
 
             elif jawaban["pilihan"] == " Keluar":
                 clear_terminal()
@@ -34,4 +37,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

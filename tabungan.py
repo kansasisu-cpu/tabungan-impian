@@ -1,77 +1,143 @@
 import inquirer
 from datetime import datetime
 from prettytable import PrettyTable
+from colored import fore, Style
 from utils import (clear_terminal, input_teks, input_teks_opsional, input_angka,
                    enter, rupiah, pesan_error, pesan_sukses)
 from data import tabungan
-from colored import fore, Style
 
-URUTAN = {
-    "Terbaru": (lambda d: d["tanggal_dibuat"], True),
-    "Nama (A-Z)": (lambda d: d["nama"].lower(), False),
-    "Target terbesar": (lambda d: d["target"], True),
-    "Progres tertinggi": (lambda d: d["terkumpul"] / d["target"], True),
-}
+# Pilihan urutan yang tersedia di menu "Urutkan"
+DAFTAR_URUTAN = ["Terbaru", "Nama (A-Z)", "Target terbesar", "Progres tertinggi"]
+
+
+# ---------- Fungsi bantu ----------
 
 def waktu_sekarang():
+    # Contoh hasil: "2026-11-26 01:07:17"
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+
 def buat_id():
-    nomor = max((int(id_[1:]) for id_ in tabungan), default=0) + 1
-    return f"T{nomor:03d}"
+    # ID dibuat berurutan: T001, T002, T003, ...
+    # Kumpulkan nomor yang sudah dipakai ke dalam set (kumpulan data unik)
+    nomor_terpakai = set()
+    for id_tabungan in tabungan:
+        nomor = int(id_tabungan[1:])  # "T005" -> ambil "005" -> 5
+        nomor_terpakai.add(nomor)
+
+    # Kalau belum ada tabungan sama sekali, mulai dari 0
+    if len(nomor_terpakai) == 0:
+        nomor_terbesar = 0
+    else:
+        nomor_terbesar = max(nomor_terpakai)
+
+    return f"T{nomor_terbesar + 1:03d}"
+
 
 def perbarui_status(data):
-    data["status"] = "Tercapai" if data["terkumpul"] >= data["target"] else "Berlangsung"
+    # Status "Tercapai" kalau uang terkumpul sudah mencapai target
+    if data["terkumpul"] >= data["target"]:
+        data["status"] = "Tercapai"
+    else:
+        data["status"] = "Berlangsung"
+
 
 def format_progres(data):
+    # Contoh: "Rp48.000/Rp1.000.000"
     return f"{rupiah(data['terkumpul'])}/{rupiah(data['target'])}"
 
+
+# Tiga fungsi kecil di bawah ini dipakai untuk mengurutkan.
+# "item" adalah pasangan (id_tabungan, data), jadi item[1] adalah datanya.
+def kunci_tanggal(item):
+    return item[1]["tanggal_dibuat"]
+
+
+def kunci_nama(item):
+    return item[1]["nama"].lower()
+
+
+def kunci_target(item):
+    return item[1]["target"]
+
+
+def kunci_progres(item):
+    return item[1]["terkumpul"] / item[1]["target"]
+
+
 def ambil_tabungan(username, kata_kunci="", urutan="Terbaru"):
-    daftar = [(id_, d) for id_, d in tabungan.items()
-              if d["pemilik"] == username and kata_kunci in d["nama"].lower()]
-    kunci, terbalik = URUTAN[urutan]
-    return sorted(daftar, key=lambda item: kunci(item[1]), reverse=terbalik)
+    # Ambil semua tabungan milik username yang namanya cocok dengan kata kunci
+    hasil = []
+    for id_tabungan, data in tabungan.items():
+        milik_user = data["pemilik"] == username
+        nama_cocok = kata_kunci in data["nama"].lower()
+        if milik_user and nama_cocok:
+            hasil.append((id_tabungan, data))
+
+    # Urutkan sesuai pilihan
+    if urutan == "Terbaru":
+        hasil.sort(key=kunci_tanggal, reverse=True)
+    elif urutan == "Nama (A-Z)":
+        hasil.sort(key=kunci_nama)
+    elif urutan == "Target terbesar":
+        hasil.sort(key=kunci_target, reverse=True)
+    elif urutan == "Progres tertinggi":
+        hasil.sort(key=kunci_progres, reverse=True)
+
+    return hasil
+
 
 def pilih_tabungan(daftar):
-    pilihan = [(f"{d['nama']} ({d['status']})", id_) for id_, d in daftar]
+    # Tampilkan pilihan tabungan, kembalikan ID yang dipilih (atau None)
+    pilihan = []
+    for id_tabungan, data in daftar:
+        pilihan.append((f"{data['nama']} ({data['status']})", id_tabungan))
     pilihan.append(("Kembali", None))
 
     jawaban = inquirer.prompt([inquirer.List("id", message="Pilih tabungan", choices=pilihan)])
 
-    if jawaban is None:
+    if jawaban is None:  # pengguna menekan Ctrl+C
         return None
     return jawaban["id"]
+
+
+# ---------- Tampilan ----------
 
 def tampilkan_tabel(daftar):
     tabel = PrettyTable(["No", "Nama", "Terkumpul/Target", "Status"])
     tabel.align["Nama"] = "l"
     tabel.align["Terkumpul/Target"] = "r"
 
-    for no, (_, d) in enumerate(daftar, 1):
-        tabel.add_row([no, d["nama"], format_progres(d), d["status"]])
+    nomor = 1
+    for id_tabungan, data in daftar:
+        tabel.add_row([nomor, data["nama"], format_progres(data), data["status"]])
+        nomor += 1
     print(tabel)
 
-def tampilkan_detail(id_):
-    data = tabungan[id_]
-    persen = min(data["terkumpul"] / data["target"] * 100, 100)
+
+def tampilkan_detail(id_tabungan):
+    data = tabungan[id_tabungan]
+
+    # Persen progres, maksimal 100%
+    persen = data["terkumpul"] / data["target"] * 100
+    if persen > 100:
+        persen = 100
+
+    # Kuning untuk "Berlangsung", hijau untuk "Tercapai"
+    if data["status"] == "Berlangsung":
+        warna = 11
+    else:
+        warna = 10
 
     print("==========================================")
     print(f"  {data['nama']}")
     print("==========================================")
+    print(f"Terkumpul      : {format_progres(data)} ({persen:.1f}%)")
+    print(f"Status         : {fore(warna)}{data['status']}{Style.reset}")
+    print(f"Tanggal dibuat : {data['tanggal_dibuat']}")
+    print("\nRiwayat transaksi:")
 
-    if data["status"] == "Berlangsung":
-        print(f"Terkumpul      : {format_progres(data)} ({persen:.1f}%)")
-        print(f"Status         :", (f"{fore(11)}{(f"{data['status']}")}{Style.reset}"))
-        print(f"Tanggal dibuat : {data['tanggal_dibuat']}")
-        print("\nRiwayat transaksi:")
-
-    elif data["status"] == "Tercapai":
-        print(f"Terkumpul      : {format_progres(data)} ({persen:.1f}%)")
-        print(f"Status         :", (f"{fore(10)}{(f"{data['status']}")}{Style.reset}"))
-        print(f"Tanggal dibuat : {data['tanggal_dibuat']}")
-        print("\nRiwayat transaksi:")
-
-    if not data["riwayat"]:
+    if not data["riwayat"]:  # riwayat kosong
         print("Belum ada transaksi.")
         return
 
@@ -79,10 +145,17 @@ def tampilkan_detail(id_):
     tabel.align["Jumlah"] = "r"
     tabel.align["Keterangan"] = "l"
 
-    for r in data["riwayat"]:
-        tanda = "+" if r["jenis"] == "setoran" else "-"
-        tabel.add_row([r["tanggal"], r["jenis"], tanda + rupiah(r["jumlah"]), r["keterangan"]])
+    for catatan in data["riwayat"]:
+        if catatan["jenis"] == "setoran":
+            tanda = "+"
+        else:
+            tanda = "-"
+        tabel.add_row([catatan["tanggal"], catatan["jenis"],
+                       tanda + rupiah(catatan["jumlah"]), catatan["keterangan"]])
     print(tabel)
+
+
+# ---------- Fitur utama ----------
 
 def buat_tabungan(username):
     clear_terminal()
@@ -94,13 +167,7 @@ def buat_tabungan(username):
         nama = input_teks("Nama Tabungan: ")
         target = input_angka("Target (Angka): Rp")
 
-    except ValueError as e:
-        pesan_error(f"\nGagal membuat tabungan, {e}")
-
-    except KeyboardInterrupt:
-        pesan_error("\nPembuatan tabungan dibatalkan!")
-
-    else:
+        # Kalau sampai sini, berarti input valid -> simpan tabungan baru
         tabungan[buat_id()] = {"pemilik": username,
                                "nama": nama,
                                "target": target,
@@ -110,17 +177,25 @@ def buat_tabungan(username):
                                "riwayat": []}
         pesan_sukses("\nTabungan berhasil ditambahkan!")
 
-    finally:
-        enter("Tekan Enter untuk kembali ke menu...")
+    except ValueError as e:  # input kosong / bukan angka
+        pesan_error(f"\nGagal membuat tabungan, {e}")
+
+    except KeyboardInterrupt:  # pengguna menekan Ctrl+C
+        pesan_error("\nPembuatan tabungan dibatalkan!")
+
+    enter("Tekan Enter untuk kembali ke menu...")
+
 
 def lihat_tabungan(username):
+    # Kalau belum punya tabungan sama sekali
     if not ambil_tabungan(username):
         clear_terminal()
         pesan_error("Kamu belum punya tabungan!")
         enter()
         return
 
-    kata_kunci, urutan = "", "Terbaru"
+    kata_kunci = ""
+    urutan = "Terbaru"
 
     while True:
         clear_terminal()
@@ -129,7 +204,10 @@ def lihat_tabungan(username):
         print("====================================================================")
         print("                          DAFTAR TABUNGAN                           ")
         print("====================================================================")
-        print(f"Pencarian: {kata_kunci or '-'} | Urutan: {urutan}\n")
+        if kata_kunci == "":
+            print(f"Pencarian: - | Urutan: {urutan}\n")
+        else:
+            print(f"Pencarian: {kata_kunci} | Urutan: {urutan}\n")
 
         if daftar:
             tampilkan_tabel(daftar)
@@ -152,31 +230,38 @@ def lihat_tabungan(username):
                 enter()
                 continue
 
-            id_ = pilih_tabungan(daftar)
-            if id_ is not None:
+            id_tabungan = pilih_tabungan(daftar)
+            if id_tabungan is not None:
                 clear_terminal()
-                tampilkan_detail(id_)
+                tampilkan_detail(id_tabungan)
                 enter("Tekan Enter untuk kembali...")
 
         elif jawaban["aksi"] == " Cari nama":
             kata_kunci = input("\nKata kunci (kosongkan untuk semua): ").strip().lower()
 
         elif jawaban["aksi"] == " Urutkan":
-            pilihan = inquirer.prompt([inquirer.List("urutan", message="Urutkan berdasarkan", choices=list(URUTAN))])
+            pilihan = inquirer.prompt([inquirer.List("urutan",
+                                                     message="Urutkan berdasarkan",
+                                                     choices=DAFTAR_URUTAN)])
             if pilihan:
                 urutan = pilihan["urutan"]
 
         elif jawaban["aksi"] == " Reset":
-            kata_kunci, urutan = "", "Terbaru"
+            kata_kunci = ""
+            urutan = "Terbaru"
 
-def transaksi(id_, jenis):
-    data = tabungan[id_]
+
+def transaksi(id_tabungan, jenis):
+    # jenis berisi "setoran" atau "penarikan"
+    data = tabungan[id_tabungan]
+
     clear_terminal()
     print("==========================================")
     print(f"        {jenis.upper()} - {data['nama']}")
     print("==========================================")
     print(f"Terkumpul: {format_progres(data)}\n")
 
+    # Kalau target sudah tercapai, setoran tidak boleh
     if jenis == "setoran" and data["status"] == "Tercapai":
         pesan_error("Target sudah tercapai, tidak bisa menyetor lagi!")
         enter("Tekan Enter untuk kembali ke menu...")
@@ -190,14 +275,12 @@ def transaksi(id_, jenis):
 
         keterangan = input_teks_opsional("Keterangan (opsional, Enter untuk lewati): ")
 
-    except ValueError as e:
-        pesan_error(f"\nGagal melakukan {jenis}, {e}")
+        # Kalau sampai sini, berarti input valid -> catat transaksinya
+        if jenis == "setoran":
+            data["terkumpul"] += jumlah
+        else:
+            data["terkumpul"] -= jumlah
 
-    except KeyboardInterrupt:
-        pesan_error(f"\n{jenis.capitalize()} dibatalkan!")
-
-    else:
-        data["terkumpul"] += jumlah if jenis == "setoran" else -jumlah
         data["riwayat"].append({"tanggal": waktu_sekarang(),
                                 "jenis": jenis,
                                 "jumlah": jumlah,
@@ -205,22 +288,30 @@ def transaksi(id_, jenis):
         perbarui_status(data)
         pesan_sukses(f"\n{jenis.capitalize()} berhasil!")
 
-    finally:
-        enter("Tekan Enter untuk kembali ke menu...")
+    except ValueError as e:  # input salah / saldo tidak cukup
+        pesan_error(f"\nGagal melakukan {jenis}, {e}")
 
-def hapus_tabungan(id_):
+    except KeyboardInterrupt:  # pengguna menekan Ctrl+C
+        pesan_error(f"\n{jenis.capitalize()} dibatalkan!")
+
+    enter("Tekan Enter untuk kembali ke menu...")
+
+
+def hapus_tabungan(id_tabungan):
     clear_terminal()
     konfirmasi = inquirer.prompt([inquirer.Confirm("ya",
-                                                   message=f"Yakin hapus {tabungan[id_]['nama']}?",
+                                                   message=f"Yakin hapus {tabungan[id_tabungan]['nama']}?",
                                                    default=False)])
 
-    if konfirmasi and konfirmasi["ya"]:
-        del tabungan[id_]
+    # konfirmasi bernilai None kalau Ctrl+C; "ya" bernilai True kalau pengguna setuju
+    if konfirmasi is not None and konfirmasi["ya"]:
+        del tabungan[id_tabungan]
         pesan_sukses("Tabungan berhasil dihapus!")
     else:
         pesan_error("Penghapusan dibatalkan!")
 
     enter("Tekan Enter untuk kembali ke menu...")
+
 
 def kelola_tabungan(username):
     clear_terminal()
@@ -231,13 +322,12 @@ def kelola_tabungan(username):
         enter()
         return
 
-    id_ = pilih_tabungan(daftar)
-
-    if id_ is None:
+    id_tabungan = pilih_tabungan(daftar)
+    if id_tabungan is None:
         return
 
     clear_terminal()
-    data = tabungan[id_]
+    data = tabungan[id_tabungan]
     print(f"{data['nama']}: {format_progres(data)}")
 
     if data["status"] == "Tercapai":
@@ -253,10 +343,10 @@ def kelola_tabungan(username):
         return
 
     elif jawaban["aksi"] == " Setor":
-        transaksi(id_, "setoran")
+        transaksi(id_tabungan, "setoran")
 
     elif jawaban["aksi"] == " Tarik":
-        transaksi(id_, "penarikan")
+        transaksi(id_tabungan, "penarikan")
 
     elif jawaban["aksi"] == " Hapus tabungan":
-        hapus_tabungan(id_)
+        hapus_tabungan(id_tabungan)

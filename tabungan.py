@@ -126,9 +126,9 @@ def lihat_tabungan(username):
         clear_terminal()
         daftar = ambil_tabungan(username, kata_kunci, urutan)
 
-        print("==========================================")
-        print("             DAFTAR TABUNGAN              ")
-        print("==========================================")
+        print("====================================================================")
+        print("                          DAFTAR TABUNGAN                           ")
+        print("====================================================================")
         print(f"Pencarian: {kata_kunci or '-'} | Urutan: {urutan}\n")
 
         if daftar:
@@ -216,9 +216,9 @@ def hapus_tabungan(id_):
 
     if konfirmasi and konfirmasi["ya"]:
         del tabungan[id_]
-        pesan_sukses("\nTabungan berhasil dihapus!")
+        pesan_sukses("Tabungan berhasil dihapus!")
     else:
-        pesan_error("\nPenghapusan dibatalkan!")
+        pesan_error("Penghapusan dibatalkan!")
 
     enter("Tekan Enter untuk kembali ke menu...")
 
